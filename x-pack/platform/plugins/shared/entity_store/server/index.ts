@@ -45,6 +45,7 @@ export type {
   EntityDefinitionsClient,
 } from './domain/definitions/registry';
 export { EntityMaintainerTaskStatus } from './tasks/entity_maintainers/types';
+export type { EntityMaintainerStatusEntry } from './domain/entity_maintainers';
 export type {
   EntityUpdateClient,
   BulkObject,

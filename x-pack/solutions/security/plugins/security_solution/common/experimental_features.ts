@@ -402,6 +402,12 @@ export const allowedExperimentalValues = Object.freeze({
   riskScoreCreateMissingEntitiesEnabled: true,
 
   /**
+   * Registers the Entity Analytics troubleshooting Agent Builder skill, which diagnoses missing
+   * risk scores, missing entities and Entity Store log extraction health.
+   */
+  entityAnalyticsTroubleshootingSkillEnabled: false,
+
+  /**
    * Enables the SIEM Rule Migrations Agent Builder tools.
    */
   siemRuleMigrationsAgentBuilderEnabled: true,

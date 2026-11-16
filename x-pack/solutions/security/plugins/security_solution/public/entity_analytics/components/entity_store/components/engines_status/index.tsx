@@ -28,6 +28,7 @@ import { EngineStatusHeader } from './components/engine_status_header';
 import { EngineStatusHeaderAction } from './components/engine_status_header_action';
 import { EntityStoreErrorCallout } from '../entity_store_error_callout';
 import { ENGINE_STATUS_PANEL_TEST_ID } from '../../../../test_ids';
+import { TroubleshootEntityStoreButton } from '../../../troubleshooting/troubleshoot_entity_store_button';
 
 const FILE_NAME = 'engines_status.json';
 
@@ -78,7 +79,10 @@ export const EngineStatus = () => {
     <EuiFlexGroup direction="column" gutterSize="none" data-test-subj={ENGINE_STATUS_PANEL_TEST_ID}>
       {data?.engines?.length > 0 && (
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup justifyContent="flexEnd">
+          <EuiFlexGroup justifyContent="flexEnd" gutterSize="s">
+            <EuiFlexItem grow={false}>
+              <TroubleshootEntityStoreButton status={data} />
+            </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty size="s" onClick={downloadJson}>
                 <FormattedMessage

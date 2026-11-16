@@ -57,7 +57,7 @@ describe('createRiskScoreMaintainer run', () => {
     entityCreationsFailed: 0,
   };
 
-  const runMaintainer = async () => {
+  const runMaintainer = async ({ featureEnabled = true }: { featureEnabled?: boolean } = {}) => {
     const getStartServices = jest.fn().mockResolvedValue([
       {
         elasticsearch: { client: { asInternalUser: esClient } },
@@ -74,13 +74,13 @@ describe('createRiskScoreMaintainer run', () => {
       kibanaVersion: '9.6.0',
       logger,
       auditLogger: undefined,
-      productFeaturesService: { isEnabled: jest.fn().mockReturnValue(true) },
+      productFeaturesService: { isEnabled: jest.fn().mockReturnValue(featureEnabled) },
       telemetry: { reportEvent: jest.fn() } as unknown as AnalyticsServiceSetup,
     } as unknown as RiskScoreMaintainerDeps;
 
     const maintainer = createRiskScoreMaintainer(deps);
-    await maintainer.run({
-      status: { metadata: { namespace: 'default' }, state: {} },
+    return maintainer.run({
+      status: { metadata: { namespace: 'default' }, state: { existing: 'kept' } },
       crudClient,
       signal: abortController.signal,
       telemetry: { report: jest.fn() },
@@ -190,5 +190,39 @@ describe('createRiskScoreMaintainer run', () => {
 
     expect(esClient.indices.refresh).not.toHaveBeenCalledWith({ index: entityStoreIndex });
     expect(resetToZero).not.toHaveBeenCalled();
+  });
+
+  it('persists a summary of the run per entity type in the task state', async () => {
+    const state = await runMaintainer();
+
+    expect(state).toMatchObject({
+      existing: 'kept',
+      lastRunSummary: {
+        status: 'success',
+        skipReason: null,
+        calculationRunId: expect.any(String),
+        byEntityType: expect.objectContaining({
+          host: expect.objectContaining({
+            status: 'success',
+            scoresCalculated: 2,
+            scoresDroppedNotInStore: 0,
+            scoresWrittenRiskIndexBase: 2,
+          }),
+        }),
+      },
+    });
+  });
+
+  it('records a skipped run when the prerequisites are not met', async () => {
+    const state = await runMaintainer({ featureEnabled: false });
+
+    expect(state).toMatchObject({
+      existing: 'kept',
+      lastRunSummary: {
+        status: 'skipped',
+        skipReason: 'insufficient_license_or_feature_disabled',
+        byEntityType: {},
+      },
+    });
   });
 });

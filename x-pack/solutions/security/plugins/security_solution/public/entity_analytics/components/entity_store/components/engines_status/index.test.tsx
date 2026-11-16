@@ -29,6 +29,11 @@ jest.mock('../../hooks/use_entity_engine_privileges', () => ({
 }));
 
 const mockDownloadBlob = jest.fn();
+// The troubleshooting button reads experimental features from the Redux store; it has its own tests.
+jest.mock('../../../troubleshooting/troubleshoot_entity_store_button', () => ({
+  TroubleshootEntityStoreButton: () => null,
+}));
+
 jest.mock('../../../../../common/utils/download_blob', () => ({
   downloadBlob: () => mockDownloadBlob(),
 }));

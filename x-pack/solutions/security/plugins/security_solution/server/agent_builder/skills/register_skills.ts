@@ -12,6 +12,7 @@ import type { EndpointAppContextService } from '../../endpoint/endpoint_app_cont
 import { createAutomaticTroubleshootingSkill } from './automatic_troubleshooting';
 import { getDetectionRuleEditSkill } from './detection_rule_edit';
 import { getEntityAnalyticsSkill } from './entity_analytics';
+import { createEntityAnalyticsTroubleshootingSkill } from './entity_analytics_troubleshooting';
 import { manageWatchlistsSkill } from './manage_watchlists';
 import { manageResolutionSkill } from './entity_resolution';
 import { pciComplianceSkill } from './pci_compliance';
@@ -80,6 +81,12 @@ export const registerSkills = async ({
 
   if (isEntityStoreV2Enabled) {
     agentBuilder.skills.register(manageResolutionSkill);
+  }
+
+  if (isEntityStoreV2Enabled && experimentalFeatures.entityAnalyticsTroubleshootingSkillEnabled) {
+    await agentBuilder.skills.register(
+      createEntityAnalyticsTroubleshootingSkill({ getStartServices })
+    );
   }
 
   agentBuilder.skills.register(

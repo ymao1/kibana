@@ -63,6 +63,11 @@ export interface EntityMaintainerStatusEntry {
   id: string;
   taskStatus: EntityMaintainerTaskStatus;
   lastSuccessTimestamp: string | null;
+  lastErrorTimestamp: string | null;
+  nextRunAt: string | null;
+  runs: number;
+  /** The maintainer's own persisted state, as returned from its last run. */
+  customState: EntityMaintainerState | null;
 }
 
 interface EntityMaintainersClientDeps {
@@ -449,9 +454,13 @@ export const getMaintainerStatus = async ({
   ids?: string[];
 }): Promise<EntityMaintainerStatusEntry[]> => {
   const entries = await getMaintainers({ taskManager, namespace, logger, ids });
-  return entries.map(({ id, taskStatus, taskSnapshot }) => ({
+  return entries.map(({ id, taskStatus, nextRunAt, taskSnapshot }) => ({
     id,
     taskStatus,
     lastSuccessTimestamp: taskSnapshot?.lastSuccessTimestamp ?? null,
+    lastErrorTimestamp: taskSnapshot?.lastErrorTimestamp ?? null,
+    nextRunAt,
+    runs: taskSnapshot?.runs ?? 0,
+    customState: taskSnapshot?.state ?? null,
   }));
 };

@@ -126,6 +126,7 @@ import { SignalCards } from '../components/home/needs_attention_tiles/signal_car
 import { getCountIssue } from '../components/home/needs_attention_tiles/tile_count_issue';
 import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';
 import { HuntWithAiButton } from '../components/home/hunt_with_ai_button';
+import { MissingEntityTroubleshootButton } from '../components/troubleshooting/missing_entity_troubleshoot_button';
 import {
   ProductTour,
   ProductTourBanner,
@@ -1663,6 +1664,9 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
               </EuiFlexItem>
               <EuiFlexItem grow={false} css={headerActionCss}>
                 <HuntWithAiButton />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false} css={headerActionCss}>
+                <MissingEntityTroubleshootButton />
               </EuiFlexItem>
             </EuiFlexGroup>
             <SignalCards

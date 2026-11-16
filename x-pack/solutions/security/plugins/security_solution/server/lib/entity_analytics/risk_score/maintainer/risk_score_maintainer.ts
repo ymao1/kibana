@@ -53,6 +53,8 @@ import type { RunInstrumentation } from './instrumentation/reporting';
 import { ESQL_PROFILE_PAGE_INTERVAL } from './instrumentation/esql_page_profile';
 import { buildLookupIndex } from './steps/build_lookup_index';
 import { DEFAULT_ALERT_SAMPLE_SIZE } from '../constants';
+import type { LastRunEntityTypeSummary, LastRunSummary } from './last_run_summary';
+import { LAST_RUN_SUMMARY_STATE_KEY, toLastRunEntityTypeSummary } from './last_run_summary';
 import { ENTITY_ANALYTICS_SPAN_NAMES, runWithSpan, wrapTaskRun } from '../../telemetry/traces';
 import {
   buildRiskScoreEntityMaintainerRunSummary,
@@ -183,7 +185,17 @@ export const createRiskScoreMaintainer = ({
             logger,
           });
           if (!canRun) {
-            return status.state;
+            const skippedAt = new Date().toISOString();
+            const skippedSummary: LastRunSummary = {
+              calculationRunId: null,
+              startedAt: skippedAt,
+              completedAt: skippedAt,
+              status: 'skipped',
+              skipReason: 'insufficient_license_or_feature_disabled',
+              durationMs: 0,
+              byEntityType: {},
+            };
+            return { ...status.state, [LAST_RUN_SUMMARY_STATE_KEY]: skippedSummary };
           }
 
           const runConfig = await loadRunConfiguration({
@@ -202,6 +214,7 @@ export const createRiskScoreMaintainer = ({
           const metricsTracker = createRunMetricsTracker();
           const runHealth = runHealthTracker.start();
           let outcome: 'success' | 'error' = 'success';
+          const entityTypeSummaries: Record<string, LastRunEntityTypeSummary> = {};
           const instrumentation = createRunInstrumentation({
             logger,
             telemetry,
@@ -316,6 +329,9 @@ export const createRiskScoreMaintainer = ({
                         runNow,
                         instrumentation,
                         markStage: (stage) => runHealth.mark(`${entityType}.${stage}`),
+                        onRunSummary: (summary) => {
+                          entityTypeSummaries[entityType] = summary;
+                        },
                       }),
                   });
                   if (entityOutcome === 'error') outcome = 'error';
@@ -347,7 +363,16 @@ export const createRiskScoreMaintainer = ({
                 status: signal.aborted ? 'aborted' : outcome,
               })
             );
-            return status.state;
+            const lastRunSummary: LastRunSummary = {
+              calculationRunId,
+              startedAt: runNow,
+              completedAt: new Date().toISOString(),
+              status: signal.aborted ? 'aborted' : outcome,
+              skipReason: null,
+              durationMs: maintainerRunDurationMs,
+              byEntityType: entityTypeSummaries,
+            };
+            return { ...status.state, [LAST_RUN_SUMMARY_STATE_KEY]: lastRunSummary };
           } finally {
             const health = runHealth.stop();
             instrumentation.finishRun(health, signal.aborted ? 'aborted' : outcome);
@@ -542,6 +567,7 @@ const executeEntityTypeRun = async ({
   runNow,
   markStage,
   instrumentation,
+  onRunSummary,
 }: {
   entityType: EntityType;
   crudClient: Parameters<NonNullable<RiskScoreMaintainerConfig['run']>>[0]['crudClient'];
@@ -559,6 +585,7 @@ const executeEntityTypeRun = async ({
   runNow: string;
   markStage: (stage: RiskScoreFrameworkStageSummary['name']) => void;
   instrumentation: RunInstrumentation;
+  onRunSummary?: (summary: LastRunEntityTypeSummary) => void;
 }): Promise<'success' | 'error' | 'aborted' | undefined> => {
   const entityRunStartedAtMs = Date.now();
   const runLogger = withLogContext(
@@ -996,6 +1023,7 @@ const executeEntityTypeRun = async ({
     'Risk score entity run summary',
     riskScoreLogMeta({ calculationRunId, ...runSummary })
   );
+  onRunSummary?.(toLastRunEntityTypeSummary(runMetrics, runStatus, entityRunDurationMs));
   return runStatus;
 };
 

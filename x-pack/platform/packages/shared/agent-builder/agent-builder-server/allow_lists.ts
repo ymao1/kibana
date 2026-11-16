@@ -280,6 +280,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'find-security-ml-jobs',
   'automatic_troubleshooting',
   'entity-analytics',
+  'entity-analytics-troubleshooting',
   'manage-watchlists',
   'entity-resolution',
   'alert-analysis',
