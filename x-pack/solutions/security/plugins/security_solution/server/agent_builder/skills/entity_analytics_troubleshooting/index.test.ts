@@ -8,7 +8,10 @@
 import { validateToolId } from '@kbn/agent-builder-common';
 import type { EntityAnalyticsRoutesDeps } from '../../../lib/entity_analytics/types';
 import { createEntityAnalyticsTroubleshootingSkill } from '.';
-import { classifyEuidMismatch } from './tools/explain_entity_risk_score';
+import {
+  buildOtherSpacesAlertsQuery,
+  classifyEuidMismatch,
+} from './tools/explain_entity_risk_score';
 import { parseDurationMs } from './tools/utils';
 
 const getStartServices = jest.fn() as unknown as EntityAnalyticsRoutesDeps['getStartServices'];
@@ -51,6 +54,20 @@ describe('classifyEuidMismatch', () => {
     ['user:jdoe@HW-1@local', 'different_identity'],
   ])('classifies %s as %s', (alertEuid, expected) => {
     expect(classifyEuidMismatch(alertEuid, entityId)).toBe(expected);
+  });
+});
+
+describe('buildOtherSpacesAlertsQuery', () => {
+  it('excludes only the current space by space id, so spaces sharing its prefix stay included', () => {
+    const identityQuery = { term: { 'user.name': 'jdoe' } };
+    expect(
+      buildOtherSpacesAlertsQuery({ identityQuery, rangeStart: 'now-30d', spaceId: 'prod' })
+    ).toEqual({
+      bool: {
+        filter: [identityQuery, { range: { '@timestamp': { gte: 'now-30d' } } }],
+        must_not: [{ term: { 'kibana.space_ids': 'prod' } }],
+      },
+    });
   });
 });
 

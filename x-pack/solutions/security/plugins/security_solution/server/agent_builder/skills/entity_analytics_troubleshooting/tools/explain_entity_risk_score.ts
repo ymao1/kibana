@@ -113,6 +113,23 @@ const buildIdentityQuery = (entity: Record<string, unknown> | undefined, entityI
   };
 };
 
+/** Matches the identity's alerts in every space except `spaceId`. */
+export const buildOtherSpacesAlertsQuery = ({
+  identityQuery,
+  rangeStart,
+  spaceId,
+}: {
+  identityQuery: object;
+  rangeStart: string;
+  spaceId: string;
+}) => ({
+  bool: {
+    filter: [identityQuery, { range: { '@timestamp': { gte: rangeStart } } }],
+    // Not an `_index` prefix: space `prod` would also exclude the alerts of space `prod-eu`.
+    must_not: [{ term: { 'kibana.space_ids': spaceId } }],
+  },
+});
+
 export const explainEntityRiskScoreTool = (): BuiltinSkillBoundedTool<typeof schema> => ({
   id: EXPLAIN_ENTITY_RISK_SCORE_TOOL_ID,
   type: ToolType.builtin,
@@ -160,12 +177,11 @@ export const explainEntityRiskScoreTool = (): BuiltinSkillBoundedTool<typeof sch
             index: '.alerts-security.alerts-*',
             size: 0,
             ignore_unavailable: true,
-            query: {
-              bool: {
-                filter: [identityQuery, { range: { '@timestamp': { gte: range.start } } }],
-                must_not: [{ prefix: { _index: `.internal${getAlertsIndex(spaceId)}-` } }],
-              },
-            },
+            query: buildOtherSpacesAlertsQuery({
+              identityQuery,
+              rangeStart: range.start,
+              spaceId,
+            }),
             aggs: { by_index: { terms: { field: '_index', size: 10 } } },
           });
           return response.aggregations;
