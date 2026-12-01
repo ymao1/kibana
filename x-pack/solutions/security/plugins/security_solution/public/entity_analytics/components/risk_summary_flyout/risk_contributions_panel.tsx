@@ -30,6 +30,8 @@ export interface RiskContributionsPanelProps {
   title: React.ReactNode;
   link?: ExpandablePanelPanelProps['header']['link'];
   iconType?: ExpandablePanelPanelProps['header']['iconType'];
+  /** Shown right after the panel title. */
+  titleAction?: ExpandablePanelPanelProps['header']['titleAction'];
   visualization: {
     /** Only render the embeddable once the underlying risk data is available. */
     isReady: boolean;
@@ -56,6 +58,7 @@ export const RiskContributionsPanel: React.FC<RiskContributionsPanelProps> = ({
   title,
   link,
   iconType,
+  titleAction,
   visualization,
   table,
 }) => {
@@ -65,7 +68,7 @@ export const RiskContributionsPanel: React.FC<RiskContributionsPanelProps> = ({
   return (
     <ExpandablePanel
       data-test-subj={dataTestSubj}
-      header={{ title, link, iconType }}
+      header={{ title, link, iconType, titleAction }}
       expand={{
         expandable: false,
       }}

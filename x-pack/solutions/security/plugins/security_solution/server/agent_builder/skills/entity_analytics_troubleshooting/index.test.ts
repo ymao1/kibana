@@ -8,10 +8,7 @@
 import { validateToolId } from '@kbn/agent-builder-common';
 import type { EntityAnalyticsRoutesDeps } from '../../../lib/entity_analytics/types';
 import { createEntityAnalyticsTroubleshootingSkill } from '.';
-import {
-  buildOtherSpacesAlertsQuery,
-  classifyEuidMismatch,
-} from './tools/explain_entity_risk_score';
+import { classifyEuidMismatch } from './tools/explain_entity_risk_score';
 import { parseDurationMs } from './tools/utils';
 
 const getStartServices = jest.fn() as unknown as EntityAnalyticsRoutesDeps['getStartServices'];
@@ -30,13 +27,14 @@ describe('createEntityAnalyticsTroubleshootingSkill', () => {
       'missing_risk_score_playbook',
       'missing_entity_playbook',
       'store_health_playbook',
+      'document_entity_ids_playbook',
       'entity_creation_rules',
     ]);
   });
 
-  it('registers four inline tools with valid ids', async () => {
+  it('registers five inline tools with valid ids', async () => {
     const tools = await skill.getInlineTools?.();
-    expect(tools).toHaveLength(4);
+    expect(tools).toHaveLength(5);
     tools?.forEach(({ id }) => {
       expect(validateToolId({ toolId: id, builtIn: true })).toBeUndefined();
     });
@@ -54,20 +52,6 @@ describe('classifyEuidMismatch', () => {
     ['user:jdoe@HW-1@local', 'different_identity'],
   ])('classifies %s as %s', (alertEuid, expected) => {
     expect(classifyEuidMismatch(alertEuid, entityId)).toBe(expected);
-  });
-});
-
-describe('buildOtherSpacesAlertsQuery', () => {
-  it('excludes only the current space by space id, so spaces sharing its prefix stay included', () => {
-    const identityQuery = { term: { 'user.name': 'jdoe' } };
-    expect(
-      buildOtherSpacesAlertsQuery({ identityQuery, rangeStart: 'now-30d', spaceId: 'prod' })
-    ).toEqual({
-      bool: {
-        filter: [identityQuery, { range: { '@timestamp': { gte: 'now-30d' } } }],
-        must_not: [{ term: { 'kibana.space_ids': 'prod' } }],
-      },
-    });
   });
 });
 

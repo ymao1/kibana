@@ -49,6 +49,10 @@ export interface ExpandablePanelPanelProps {
      * Optional content and actions to be displayed next to header or on the right side of header
      */
     headerContent?: React.ReactNode;
+    /**
+     * Optional action displayed right after the title, outside the title link
+     */
+    titleAction?: React.ReactNode;
   };
   content?: {
     /**
@@ -87,7 +91,7 @@ export interface ExpandablePanelPanelProps {
  * The component can be expanded or collapsed by clicking on the chevron icon on the left of the title.
  */
 export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> = ({
-  header: { title, link, iconType, headerContent },
+  header: { title, link, iconType, headerContent, titleAction },
   content: { loading, error, paddingSize: contentPaddingSize } = {
     loading: false,
     error: false,
@@ -187,6 +191,11 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
               </EuiTitle>
             )}
           </EuiFlexItem>
+          {titleAction && (
+            <EuiFlexItem grow={false} data-test-subj={`${dataTestSubj}TitleAction`}>
+              {titleAction}
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       </EuiFlexItem>
     ),
@@ -202,6 +211,7 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
       link?.callback,
       link?.tooltip,
       title,
+      titleAction,
     ]
   );
 

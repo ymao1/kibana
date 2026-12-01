@@ -151,6 +151,48 @@ export const getEngineDescriptors = async (
   }));
 };
 
+export const DEFAULT_EXTRACTION_DELAY_MS = 60_000;
+const FORCE_EXTRACTION_PADDING_MS = 5 * 60_000;
+
+/** Compares a source document's timestamps with the extraction delay and engine checkpoint. */
+export const describeTiming = (
+  source: Record<string, unknown>,
+  engine: EngineDescriptorSummary | undefined,
+  delayMs: number
+) => {
+  const timestamp = readField(source, '@timestamp');
+  const ingested = readField(source, 'event.ingested');
+  const timestampMs = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+  const ingestedMs = typeof ingested === 'string' ? Date.parse(ingested) : NaN;
+  const ingestLagMs =
+    Number.isNaN(timestampMs) || Number.isNaN(ingestedMs) ? null : ingestedMs - timestampMs;
+  const checkpoint = engine?.checkpointTimestamp ?? engine?.lastExecutionTimestamp;
+  return {
+    ingestLagMs,
+    // Extraction reads by @timestamp up to now - delay, so later-ingested docs are skipped.
+    ingestedAfterExtractionDelay: ingestLagMs !== null && ingestLagMs > delayMs,
+    notYetReachedByExtraction:
+      checkpoint && !Number.isNaN(timestampMs) ? timestampMs > Date.parse(checkpoint) : null,
+  };
+};
+
+/** Builds a Dev Tools request that re-runs extraction around a document's timestamp. */
+export const forceExtractionSnippet = (
+  entityType: string,
+  spaceId: string,
+  timestamp: string
+): string | null => {
+  const at = Date.parse(timestamp);
+  if (Number.isNaN(at)) {
+    return null;
+  }
+  const spacePrefix = spaceId === 'default' ? '' : `/s/${spaceId}`;
+  return `POST kbn:${spacePrefix}/internal/security/entity_store/${entityType}/force_log_extraction?apiVersion=2
+{ "fromDateISO": "${new Date(
+    at - FORCE_EXTRACTION_PADDING_MS
+  ).toISOString()}", "toDateISO": "${new Date(at + FORCE_EXTRACTION_PADDING_MS).toISOString()}" }`;
+};
+
 export interface LogExtractionGlobalConfig {
   additionalIndexPatterns?: string[];
   excludedIndexPatterns?: string[];
@@ -173,6 +215,13 @@ export const getLogExtractionGlobalConfig = async (
   }>({ type: EntityStoreGlobalStateTypeName, perPage: 1 });
   return savedObjects[0]?.attributes.logsExtraction ?? null;
 };
+
+export const summarizeLogExtraction = (globalConfig: LogExtractionGlobalConfig | null) => ({
+  delay: globalConfig?.delay ?? '1m',
+  lookbackPeriod: globalConfig?.lookbackPeriod ?? '3h',
+  maxLogsPerWindow: globalConfig?.maxLogsPerWindow ?? null,
+  maxLogsPerWindowCapBehavior: globalConfig?.maxLogsPerWindowCapBehavior ?? 'drop',
+});
 
 export interface IndexScope {
   dataViewId: string;

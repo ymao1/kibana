@@ -7,6 +7,7 @@
 
 import {
   DIAGNOSE_MISSING_ENTITY_TOOL_ID,
+  EXPLAIN_DOCUMENT_ENTITY_IDS_TOOL_ID,
   EXPLAIN_ENTITY_RISK_SCORE_TOOL_ID,
   GET_ENTITY_STORE_HEALTH_TOOL_ID,
   GET_RISK_ENGINE_HEALTH_TOOL_ID,
@@ -33,9 +34,9 @@ Work through these checks in order and stop at the first one the evidence confir
    - \`noIdentityForEntityType\`: the alert lacks the fields this entity type needs, for example a local user needs both \`user.name\` and \`host.id\`. Fix: map the missing field in the source logs (for example the agent or machine id into \`host.id\`).
    - \`differentIdentity\`: the alert identifies a different entity. Check \`alertEuid\` against the entity list; this is often a different identity provider account for the same person, which entity resolution links.
    - Multi-valued fields: only the first value is used. An alert with \`event.type: ["info","user"]\` may resolve differently than expected.
-   - \`alertsInOtherSpaces\`: matching alerts that live in another space are never scored against this space's entities.
+   - \`alertsExamined: 0\`: no alert in this space shares an identity value with the entity. Risk scoring only uses alerts from the current space, and the tool only reads those. Ask whether the detection rules that should alert on this entity run in a different space. Do not search other spaces' alerts to find out; the user can open the chat in that space and ask there.
 4. **Is the entity in the store?** If \`entityInStore\` is false, or alerts resolve to an EUID that is not in the store, the score is being dropped because the entity was never created. Follow './missing_entity_playbook' with the alert's identity fields. \`lastRunSummary.byEntityType.<type>.scoresDroppedNotInStore\` shows how many scores were dropped this way in the last run.
-5. **Create-if-missing.** On versions that support it, the maintainer can create entities from alerts when the alert passes a conservative policy (users need \`user.name\` and \`host.id\`, hosts need \`host.id\`). \`entitiesCreateSkipped\` counts alerts that did not pass. It is controlled by the \`riskScoreCreateMissingEntitiesEnabled\` experimental flag.
+5. **Create-if-missing.** The risk score maintainer can create a missing entity from a single alert. This is controlled by the \`riskScoreCreateMissingEntitiesEnabled\` experimental flag, which is on by default; \`entitiesCreated > 0\` in \`lastRunSummary.byEntityType.<type>\` shows it ran. Only local users (\`user.name\` and \`host.id\`, not a service account name), hosts with \`host.id\` and services qualify. Identity provider users (Okta, Entra ID, Active Directory) are never created from alerts, even when \`user.email\` is set, and are counted in \`entitiesCreateSkipped\`; they only exist once inventory (\`event.kind: asset\`) is ingested. This explains why a local user can be scored without any source logs while an Okta user with the same alerts is not. For one alert, ${EXPLAIN_DOCUMENT_ENTITY_IDS_TOOL_ID} reports the decision in \`createFromSingleAlert\`.
 
 After a fix, scoring picks up on the next hourly run. To run it now: \`POST kbn:/internal/security/entity_store/entity_maintainers/run/risk-score?apiVersion=2\`, then call ${GET_RISK_ENGINE_HEALTH_TOOL_ID} again and compare \`riskIndexFreshness\`.
 
@@ -88,6 +89,28 @@ Call ${GET_ENTITY_STORE_HEALTH_TOOL_ID} and work through \`findings\`, then the 
 6. **Kibana logs.** The tools cannot read Kibana logs. If the cause is still unclear, ask the user to search Kibana logs for: \`Extraction sub-window capped\` (a growing \`behind\` value means falling behind), \`volume cap reached\`, \`Extraction lag exceeded\`, \`Logs extraction failed\`, and \`entity dropped from bulk operation\` (mapping problems on individual fields). On Elastic Cloud these are in the monitoring deployment's \`elastic-cloud-logs-*\` with \`service.type: kibana\`.
 
 Config changes go through \`PUT kbn:/api/security/entity_store {"logExtraction":{...}}\` and apply on the next run. To check a change, run force extraction over a short recent window: \`POST kbn:/internal/security/entity_store/<type>/force_log_extraction?apiVersion=2 {"fromDateISO":"...","toDateISO":"..."}\`. In the response, \`logsCapApplied: true\` means the cap was hit and \`scannedIndices\` shows what was read. If the request times out, halve the window.
+`;
+
+export const DOCUMENT_ENTITY_IDS_PLAYBOOK = `# Which entity IDs does this document produce?
+
+Use this when the user pastes a log or alert document and asks which entity ID (EUID) it produces, or why it produces none.
+
+1. **Explain the document.** Call ${EXPLAIN_DOCUMENT_ENTITY_IDS_TOOL_ID} with the pasted JSON as \`document\`, exactly as given. A whole hit (with \`_index\` and \`_source\`) is better than the source alone, because the tool can then check the index. If the user asks about one entity type, pass it in \`entityTypes\`. If the JSON is invalid or truncated, ask the user to paste it again.
+2. **Give the EUIDs, per entity type.** For each entry in \`entities\`:
+   - \`euidFromExtraction\`: the entity log extraction creates or updates from this document.
+   - \`euidForLookup\`: the entity risk scoring and enrichment resolve the document to. It can exist when \`euidFromExtraction\` is null, for example identity provider activity logs that only update existing users.
+   - \`identityFieldsUsed\`: the fields and values the EUID was built from. Explain the result with these and './entity_creation_rules', for example "\`user.name\` and \`host.id\` are both set, so this is a local user".
+3. **Explain each null EUID.** Use \`findings\`, quoting the field values from \`identityContext\`:
+   - \`event_outcome_failure\`, \`no_user_identity_fields\`, \`no_host_identity_fields\`, \`no_service_name\`: the document carries no usable identity for that type.
+   - \`not_inventory_document\`: an identity provider user is only created from \`event.kind: asset\` documents. This one only updates the user if it already exists (\`existsInStore.euidForLookup\`).
+   - \`no_host_id\`, \`service_account_name\`: why the user is not a local user. Say which EUID it gets instead.
+   - \`namespace_unknown\`, \`host_id_missing\`: the EUID exists but may not match what the user expects, so the same person or machine can end up as separate entities.
+4. **Alerts.** When \`document.isAlert\` is true, say that log extraction never reads alerts, so an alert never creates an entity. Risk scoring resolves it to \`euidForLookup\` and scores that entity only if it exists in the store (\`existsInStore.euidForLookup\`). \`createFromSingleAlert\` says whether creating missing entities could create it; with \`accepted: false\`, explain \`reason\` (\`user_not_local_namespace\` means only local users can be created from one alert, and \`host_missing_host_id\` means the host needs \`host.id\`). If the entity is missing, follow './missing_entity_playbook' with the source logs behind the alert.
+5. **Logs whose EUID is not in the store.** If \`euidFromExtraction\` is set but \`existsInStore.euidFromExtraction\` is false:
+   - \`indexReadByExtraction: false\`: extraction does not read this index. See step 3 of './missing_entity_playbook' for the fix.
+   - \`timing.ingestedAfterExtractionDelay\` or \`timing.notYetReachedByExtraction\`: see step 5 of './missing_entity_playbook'.
+   - Otherwise, give the \`timing.forceExtraction\` request so the user can prove it (step 6 of './missing_entity_playbook').
+6. **Data caveats.** Mention \`convertedToStrings\` (numeric or boolean identity values, which extraction reads as strings) and \`multiValuedFieldsFirstValueUsed\` (only the first value counts). Values are never lowercased or trimmed, so a value that differs only in case or whitespace produces a different entity.
 `;
 
 export const ENTITY_CREATION_RULES = `# Entity creation rules and EUIDs

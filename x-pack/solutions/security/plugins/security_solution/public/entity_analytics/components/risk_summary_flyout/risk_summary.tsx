@@ -113,6 +113,11 @@ export interface RiskSummaryProps<T extends EntityType> {
   isGroupView?: boolean;
   /** Scope the flyout was opened from; a scope that pins a time range sets the score history window. */
   scopeId?: string;
+  /**
+   * Set when the entity has no risk score: shown right after the risk contributions panel title,
+   * for example a button that asks why.
+   */
+  noRiskScoreAction?: React.ReactNode;
 }
 
 const FlyoutRiskSummaryComponent = <T extends EntityType>({
@@ -128,6 +133,7 @@ const FlyoutRiskSummaryComponent = <T extends EntityType>({
   hideHeaderIcon,
   isGroupView = false,
   scopeId,
+  noRiskScoreAction,
 }: RiskSummaryProps<T>) => {
   const { telemetry } = useKibana().services;
   const { data } = riskScoreData;
@@ -414,6 +420,7 @@ const FlyoutRiskSummaryComponent = <T extends EntityType>({
           title={entityPanelTitle}
           link={entityTabLink}
           iconType={panelIconType}
+          titleAction={noRiskScoreAction}
           visualization={{
             isReady: Boolean(riskData),
             id: 'RiskSummary-risk_score_metric',

@@ -34,6 +34,12 @@ import { getBuiltInEntityDefinition } from './domain/definitions/registry';
 import type { EntityDefinitionWithoutId, EntityType } from './domain/definitions/entity_schema';
 
 export { getBuiltInEntityDefinition };
+export { getEntityCreationCandidate } from './domain/definitions/creatable_from_single_document';
+export type {
+  EntityCreationCandidate,
+  EntityCreationRejectionReason,
+} from './domain/definitions/creatable_from_single_document';
+export { LOCAL_NAMESPACE_EXCLUDED_USER_NAMES } from './domain/definitions/user_entity_constants';
 
 export const euid = {
   /**

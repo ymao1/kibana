@@ -112,6 +112,29 @@ describe('FlyoutRiskSummary', () => {
     expect(queryByTestId('entityRiskInputsTitleIcon')).not.toBeInTheDocument();
   });
 
+  it('shows the no risk score action right after the risk contributions title', () => {
+    const { getByTestId } = render(
+      <TestProviders>
+        <FlyoutRiskSummary
+          riskScoreData={mockHostRiskScoreState}
+          entityRiskScores={mockHostEntityRiskScores}
+          queryId={'testQuery'}
+          openDetailsPanel={() => {}}
+          recalculatingScore={false}
+          isPreviewMode={false}
+          entityType={EntityType.host}
+          noRiskScoreAction={<button type="button" data-test-subj="whyNoRiskScore" />}
+        />
+      </TestProviders>
+    );
+
+    expect(getByTestId('entityRiskInputsTitleAction')).toContainElement(
+      getByTestId('whyNoRiskScore')
+    );
+    expect(getByTestId('visualization-embeddable')).toBeInTheDocument();
+    expect(getByTestId('risk-summary-table')).toBeInTheDocument();
+  });
+
   it('renders risk summary table when riskScoreData is empty', () => {
     const { getByTestId } = render(
       <TestProviders>

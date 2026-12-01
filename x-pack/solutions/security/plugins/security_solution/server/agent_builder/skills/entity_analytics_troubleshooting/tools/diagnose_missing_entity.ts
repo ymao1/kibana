@@ -9,10 +9,13 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
-import type { EngineDescriptorSummary, LogExtractionGlobalConfig } from './utils';
+import type { EngineDescriptorSummary } from './utils';
 import { DIAGNOSE_MISSING_ENTITY_TOOL_ID, SEARCHABLE_IDENTITY_FIELDS } from '../constants';
 import type { SearchableIdentityField } from '../constants';
 import {
+  DEFAULT_EXTRACTION_DELAY_MS,
+  describeTiming,
+  forceExtractionSnippet,
   getEngineDescriptors,
   getLatestEntitiesAlias,
   getLogExtractionGlobalConfig,
@@ -21,13 +24,12 @@ import {
   readField,
   resolveIndexScope,
   safely,
+  summarizeLogExtraction,
   toolError,
   toolSuccess,
 } from './utils';
 
 const MAX_SAMPLES = 10;
-const DEFAULT_DELAY_MS = 60_000;
-const FORCE_EXTRACTION_PADDING_MS = 5 * 60_000;
 
 const schema = lazySchema(() =>
   z.object({
@@ -52,50 +54,6 @@ const entityTypeForField = (field: SearchableIdentityField): EntityTypeForField 
 
 const caseInsensitiveTerm = (field: string, value: string) => ({
   term: { [field]: { value, case_insensitive: true } },
-});
-
-const forceExtractionSnippet = (
-  entityType: EntityTypeForField,
-  spaceId: string,
-  timestamp: string
-): string | null => {
-  const at = Date.parse(timestamp);
-  if (Number.isNaN(at)) {
-    return null;
-  }
-  const spacePrefix = spaceId === 'default' ? '' : `/s/${spaceId}`;
-  return `POST kbn:${spacePrefix}/internal/security/entity_store/${entityType}/force_log_extraction?apiVersion=2
-{ "fromDateISO": "${new Date(
-    at - FORCE_EXTRACTION_PADDING_MS
-  ).toISOString()}", "toDateISO": "${new Date(at + FORCE_EXTRACTION_PADDING_MS).toISOString()}" }`;
-};
-
-const describeTiming = (
-  source: Record<string, unknown>,
-  engine: EngineDescriptorSummary | undefined,
-  delayMs: number
-) => {
-  const timestamp = readField(source, '@timestamp');
-  const ingested = readField(source, 'event.ingested');
-  const timestampMs = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
-  const ingestedMs = typeof ingested === 'string' ? Date.parse(ingested) : NaN;
-  const ingestLagMs =
-    Number.isNaN(timestampMs) || Number.isNaN(ingestedMs) ? null : ingestedMs - timestampMs;
-  const checkpoint = engine?.checkpointTimestamp ?? engine?.lastExecutionTimestamp;
-  return {
-    ingestLagMs,
-    // Extraction reads by @timestamp up to now - delay, so later-ingested docs are skipped.
-    ingestedAfterExtractionDelay: ingestLagMs !== null && ingestLagMs > delayMs,
-    notYetReachedByExtraction:
-      checkpoint && !Number.isNaN(timestampMs) ? timestampMs > Date.parse(checkpoint) : null,
-  };
-};
-
-const summarizeLogExtraction = (globalConfig: LogExtractionGlobalConfig | null) => ({
-  delay: globalConfig?.delay ?? '1m',
-  lookbackPeriod: globalConfig?.lookbackPeriod ?? '3h',
-  maxLogsPerWindow: globalConfig?.maxLogsPerWindow ?? null,
-  maxLogsPerWindowCapBehavior: globalConfig?.maxLogsPerWindowCapBehavior ?? 'drop',
 });
 
 const indexBuckets = (aggregations: unknown): Array<{ key: string; doc_count: number }> =>
@@ -159,7 +117,7 @@ export const diagnoseMissingEntityTool = (): BuiltinSkillBoundedTool<typeof sche
         getLogExtractionGlobalConfig(savedObjectsClient),
       ]);
       const engine = engines.find(({ type }) => type === entityType);
-      const delayMs = parseDurationMs(globalConfig?.delay) ?? DEFAULT_DELAY_MS;
+      const delayMs = parseDurationMs(globalConfig?.delay) ?? DEFAULT_EXTRACTION_DELAY_MS;
       const indexScope = await resolveIndexScope({
         savedObjectsClient,
         esClient: client,

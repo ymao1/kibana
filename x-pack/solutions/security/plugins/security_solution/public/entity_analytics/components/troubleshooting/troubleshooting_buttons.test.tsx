@@ -9,11 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { TestProviders } from '../../../common/mock';
 import { useEntityTroubleshootingChat } from './use_entity_troubleshooting_chat';
-import {
-  NoRiskScoreSection,
-  NO_RISK_SCORE_SECTION_TEST_ID,
-  WHY_NO_RISK_SCORE_BUTTON_TEST_ID,
-} from './no_risk_score_section';
+import { WhyNoRiskScoreButton, WHY_NO_RISK_SCORE_BUTTON_TEST_ID } from './why_no_risk_score_button';
 import {
   MissingEntityTroubleshootButton,
   MISSING_ENTITY_BUTTON_TEST_ID,
@@ -46,20 +42,28 @@ describe('entity analytics troubleshooting buttons', () => {
     });
   });
 
-  describe('NoRiskScoreSection', () => {
+  describe('WhyNoRiskScoreButton', () => {
     it('renders nothing when troubleshooting is not available', () => {
       mockUseEntityTroubleshootingChat.mockReturnValue({
         isAvailable: false,
         openTroubleshootingChat,
       });
-      renderWithProviders(<NoRiskScoreSection entityType="host" entityName="web-01" />);
+      renderWithProviders(<WhyNoRiskScoreButton entityType="host" entityName="web-01" />);
 
-      expect(screen.queryByTestId(NO_RISK_SCORE_SECTION_TEST_ID)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(WHY_NO_RISK_SCORE_BUTTON_TEST_ID)).not.toBeInTheDocument();
+    });
+
+    it('is an icon button labelled with the question', () => {
+      renderWithProviders(<WhyNoRiskScoreButton entityType="host" entityName="web-01" />);
+
+      expect(screen.getByTestId(WHY_NO_RISK_SCORE_BUTTON_TEST_ID)).toHaveAccessibleName(
+        'Why no risk score?'
+      );
     });
 
     it('asks the skill about the entity id when the entity is in the store', () => {
       renderWithProviders(
-        <NoRiskScoreSection entityType="host" entityName="web-01" entityId="host:abc-123" />
+        <WhyNoRiskScoreButton entityType="host" entityName="web-01" entityId="host:abc-123" />
       );
       fireEvent.click(screen.getByTestId(WHY_NO_RISK_SCORE_BUTTON_TEST_ID));
 
@@ -70,7 +74,7 @@ describe('entity analytics troubleshooting buttons', () => {
     });
 
     it('starts from the missing entity playbook when the entity is not in the store', () => {
-      renderWithProviders(<NoRiskScoreSection entityType="user" entityName="jdoe" />);
+      renderWithProviders(<WhyNoRiskScoreButton entityType="user" entityName="jdoe" />);
       fireEvent.click(screen.getByTestId(WHY_NO_RISK_SCORE_BUTTON_TEST_ID));
 
       const [prompt] = openTroubleshootingChat.mock.calls[0];

@@ -7,14 +7,9 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const RISK_SCORE_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.troubleshooting.noRiskScore.title',
-  { defaultMessage: 'Risk score' }
-);
-
-export const NO_RISK_SCORE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.troubleshooting.noRiskScore.description',
-  { defaultMessage: 'This entity has no risk score.' }
+export const WHY_NO_RISK_SCORE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.troubleshooting.noRiskScore.tooltip',
+  { defaultMessage: 'This entity has no risk score. Ask the AI agent why.' }
 );
 
 export const WHY_NO_RISK_SCORE = i18n.translate(

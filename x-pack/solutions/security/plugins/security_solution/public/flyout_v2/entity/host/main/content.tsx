@@ -20,7 +20,8 @@ import { EntityHighlightsAccordion } from '../../../../entity_analytics/componen
 import { EntityInsight } from '../../../../cloud_security_posture/components/entity_insight';
 import { AssetCriticalityAccordion } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_selector';
 import { FlyoutRiskSummary } from '../../../../entity_analytics/components/risk_summary_flyout/risk_summary';
-import { NoRiskScoreSection } from '../../../../entity_analytics/components/troubleshooting/no_risk_score_section';
+import { WhyNoRiskScoreButton } from '../../../../entity_analytics/components/troubleshooting/why_no_risk_score_button';
+import { hasEntityRecordRiskScore } from '../../../../flyout/entity_details/shared/entity_store_risk_utils';
 import type { RiskScoreState } from '../../../../entity_analytics/api/hooks/use_risk_score';
 import type { EntityRiskScoresState } from '../../../../entity_analytics/api/hooks/use_entity_risk_scores';
 import { EntityIdentifierFields, EntityType } from '../../../../../common/entity_analytics/types';
@@ -166,6 +167,20 @@ export const Content = ({
   const hostName =
     identityFields[EntityIdentifierFields.hostName] || Object.values(identityFields)[0] || '';
 
+  // With Entity Store v2 the risk state always holds the record, so check the record's own score
+  // and the risk index, which can be ahead of the record.
+  const hasRiskIndexScore =
+    entityRiskScores.base.loading ||
+    (entityRiskScores.base.data?.length ?? 0) > 0 ||
+    (entityRiskScores.resolution.state.data?.length ?? 0) > 0;
+  const hasNoRiskScore =
+    !riskScoreState.loading &&
+    !isEntityRecordLoading &&
+    entityRecord != null &&
+    !prefetchedResolutionRisk &&
+    !hasRiskIndexScore &&
+    !hasEntityRecordRiskScore(entityRecord);
+
   const resolutionSection =
     entityStoreEntityId && !isPreviewMode && hasEntityResolutionLicense ? (
       <>
@@ -211,18 +226,18 @@ export const Content = ({
               hideHeaderIcon={hideHeaderIcons}
               isGroupView={isGroupView}
               scopeId={scopeId}
+              noRiskScoreAction={
+                hasNoRiskScore ? (
+                  <WhyNoRiskScoreButton
+                    entityType={EntityType.host}
+                    entityName={hostName}
+                    entityId={entityRecord?.entity?.id ?? entityStoreEntityId}
+                  />
+                ) : undefined
+              }
             />
             <EuiHorizontalRule />
           </>
-        )}
-      {!riskScoreState.loading &&
-        !isEntityRecordLoading &&
-        (noEntityInStore || (riskScoreState.data?.length ?? 0) === 0) && (
-          <NoRiskScoreSection
-            entityType={EntityType.host}
-            entityName={hostName}
-            entityId={noEntityInStore ? undefined : entityRecord?.entity?.id ?? entityStoreEntityId}
-          />
         )}
       {isNewEntityAnalyticsPage && resolutionSection}
       {loadAnomalies &&

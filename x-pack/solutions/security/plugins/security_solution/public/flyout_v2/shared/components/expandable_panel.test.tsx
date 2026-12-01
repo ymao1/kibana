@@ -67,6 +67,21 @@ describe('<ExpandablePanel />', () => {
       expect(queryByTestId(EXPANDABLE_PANEL_TOGGLE_ICON_TEST_ID(TEST_ID))).not.toBeInTheDocument();
     });
 
+    it('should render titleAction after the title in the left section', () => {
+      const props = {
+        ...defaultProps,
+        header: { ...defaultProps.header, titleAction: <>{'test title action'}</> },
+      };
+      const { getByTestId } = render(
+        <ThemeProvider>
+          <ExpandablePanel {...props}>{children}</ExpandablePanel>
+        </ThemeProvider>
+      );
+      expect(getByTestId(EXPANDABLE_PANEL_HEADER_LEFT_SECTION_TEST_ID(TEST_ID))).toHaveTextContent(
+        'test titletest title action'
+      );
+    });
+
     it('should only render left section of panel header when headerContent is not passed', () => {
       const { getByTestId, queryByTestId } = render(
         <ThemeProvider>

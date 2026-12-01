@@ -13,6 +13,7 @@ export const GET_ENTITY_STORE_HEALTH_TOOL_ID = toolId('get_entity_store_health')
 export const GET_RISK_ENGINE_HEALTH_TOOL_ID = toolId('get_risk_engine_health');
 export const EXPLAIN_ENTITY_RISK_SCORE_TOOL_ID = toolId('explain_entity_risk_score');
 export const DIAGNOSE_MISSING_ENTITY_TOOL_ID = toolId('diagnose_missing_entity');
+export const EXPLAIN_DOCUMENT_ENTITY_IDS_TOOL_ID = toolId('explain_document_entity_ids');
 
 /** Identity fields a user can search by when an entity is missing from the store. */
 export const SEARCHABLE_IDENTITY_FIELDS = [

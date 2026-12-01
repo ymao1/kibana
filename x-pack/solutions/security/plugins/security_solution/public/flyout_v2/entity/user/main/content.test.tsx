@@ -15,8 +15,13 @@ import { createStartServicesMock } from '../../../../common/lib/kibana/kibana_re
 import { Content } from './content';
 import { mockUserEntityRiskScores } from '../../../../flyout/entity_details/mocks';
 
-const mockFlyoutRiskSummary = jest.fn((_props: { isGroupView?: boolean }) => (
-  <div data-test-subj="flyoutRiskSummary" />
+interface RiskSummaryMockProps {
+  isGroupView?: boolean;
+  noRiskScoreAction?: React.ReactNode;
+}
+
+const mockFlyoutRiskSummary = jest.fn(({ noRiskScoreAction }: RiskSummaryMockProps) => (
+  <div data-test-subj="flyoutRiskSummary">{noRiskScoreAction}</div>
 ));
 
 jest.mock('../../../../entity_analytics/components/entity_resolution/resolution_section', () => ({
@@ -26,7 +31,7 @@ jest.mock('../../../../common/hooks/use_has_entity_resolution_license', () => ({
   useHasEntityResolutionLicense: jest.fn(() => false),
 }));
 jest.mock('../../../../entity_analytics/components/risk_summary_flyout/risk_summary', () => ({
-  FlyoutRiskSummary: (props: { isGroupView?: boolean }) => mockFlyoutRiskSummary(props),
+  FlyoutRiskSummary: (props: RiskSummaryMockProps) => mockFlyoutRiskSummary(props),
 }));
 jest.mock(
   '../../../../flyout/entity_details/shared/components/right/visualizations_section',
@@ -51,6 +56,12 @@ const mockEntityInsight = jest.fn((_props: { aliasRecords?: readonly unknown[] }
 jest.mock('../../../../cloud_security_posture/components/entity_insight', () => ({
   EntityInsight: (props: { aliasRecords?: readonly unknown[] }) => mockEntityInsight(props),
 }));
+jest.mock(
+  '../../../../entity_analytics/components/troubleshooting/why_no_risk_score_button',
+  () => ({
+    WhyNoRiskScoreButton: () => <div data-test-subj="whyNoRiskScoreButton" />,
+  })
+);
 jest.mock('../../shared/components/observed_data_section', () => ({
   ObservedDataSection: () => null,
 }));
@@ -183,6 +194,68 @@ describe('Content — group view', () => {
       wrapper: TestProviders,
     });
     expect(mockEntityInsight).toHaveBeenLastCalledWith(expect.objectContaining({ aliasRecords }));
+  });
+});
+
+describe('Content — no risk score', () => {
+  // Entity Store v2 always builds a risk state from the record, even when it has no score.
+  const riskStateFromRecord = { hasEngineBeenInstalled: true, data: [{}], loading: false } as never;
+  const noRiskIndexScores = {
+    ...mockUserEntityRiskScores,
+    base: { ...mockUserEntityRiskScores.base, data: [], loading: false },
+    resolution: {
+      ...mockUserEntityRiskScores.resolution,
+      state: { ...mockUserEntityRiskScores.resolution.state, data: [], loading: false },
+    },
+  };
+  const unscoredRecord = { entity: { id: 'user:user-1@okta' }, user: { name: 'user-1' } } as never;
+
+  it('keeps the risk summary and adds the why button when the record and risk index have no score', () => {
+    render(
+      <Content
+        {...defaultProps}
+        entityStoreV2Enabled
+        entityRecord={unscoredRecord}
+        entityRiskScores={noRiskIndexScores}
+        riskScoreState={riskStateFromRecord}
+      />,
+      { wrapper: TestProviders }
+    );
+    expect(screen.getByTestId('flyoutRiskSummary')).toBeInTheDocument();
+    expect(screen.getByTestId('whyNoRiskScoreButton')).toBeInTheDocument();
+  });
+
+  it('omits the why button when the risk index has a score the record does not have yet', () => {
+    render(
+      <Content
+        {...defaultProps}
+        entityStoreV2Enabled
+        entityRecord={unscoredRecord}
+        riskScoreState={riskStateFromRecord}
+      />,
+      { wrapper: TestProviders }
+    );
+    expect(screen.getByTestId('flyoutRiskSummary')).toBeInTheDocument();
+    expect(screen.queryByTestId('whyNoRiskScoreButton')).not.toBeInTheDocument();
+  });
+
+  it('omits the why button when the store record has a score', () => {
+    const scoredRecord = {
+      entity: { id: 'user:user-1@okta', risk: { calculated_score_norm: 40 } },
+      user: { name: 'user-1' },
+    } as never;
+    render(
+      <Content
+        {...defaultProps}
+        entityStoreV2Enabled
+        entityRecord={scoredRecord}
+        entityRiskScores={noRiskIndexScores}
+        riskScoreState={riskStateFromRecord}
+      />,
+      { wrapper: TestProviders }
+    );
+    expect(screen.getByTestId('flyoutRiskSummary')).toBeInTheDocument();
+    expect(screen.queryByTestId('whyNoRiskScoreButton')).not.toBeInTheDocument();
   });
 });
 

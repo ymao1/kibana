@@ -6,6 +6,7 @@
  */
 
 import type { EntitySummaryStalenessEntitySnapshot } from '@kbn/entity-store/common';
+import type { Entity } from '../../../../common/api/entity_analytics';
 import type { EntityType } from '../../../../common/entity_analytics/types';
 import type { RiskScoreState } from '../../../entity_analytics/api/hooks/use_risk_score';
 import type { EntityRiskScore, RiskSeverity, RiskStats } from '../../../../common/search_strategy';
@@ -36,6 +37,11 @@ export function getResolutionRiskFromEntityRecord(record: EntityStoreRecord): {
     calculated_score_norm: resolutionRisk.calculated_score_norm,
   };
 }
+
+/** Whether an Entity Store record has a calculated base or resolution-group risk score. */
+export const hasEntityRecordRiskScore = (record: Entity): boolean =>
+  typeof record.entity?.risk?.calculated_score_norm === 'number' ||
+  typeof record.entity?.relationships?.resolution?.risk?.calculated_score_norm === 'number';
 
 // Returns the appropriate risk level for the header badge, preferring the resolution-group risk if specified.
 // Only the resolution target contains a resolution risk level, not all the entities within a resolution group

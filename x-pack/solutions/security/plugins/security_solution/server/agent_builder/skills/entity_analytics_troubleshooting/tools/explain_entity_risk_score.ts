@@ -18,7 +18,6 @@ import {
   getLatestEntitiesAlias,
   pickIdentityContext,
   readField,
-  safely,
   toolError,
   toolSuccess,
 } from './utils';
@@ -113,28 +112,11 @@ const buildIdentityQuery = (entity: Record<string, unknown> | undefined, entityI
   };
 };
 
-/** Matches the identity's alerts in every space except `spaceId`. */
-export const buildOtherSpacesAlertsQuery = ({
-  identityQuery,
-  rangeStart,
-  spaceId,
-}: {
-  identityQuery: object;
-  rangeStart: string;
-  spaceId: string;
-}) => ({
-  bool: {
-    filter: [identityQuery, { range: { '@timestamp': { gte: rangeStart } } }],
-    // Not an `_index` prefix: space `prod` would also exclude the alerts of space `prod-eu`.
-    must_not: [{ term: { 'kibana.space_ids': spaceId } }],
-  },
-});
-
 export const explainEntityRiskScoreTool = (): BuiltinSkillBoundedTool<typeof schema> => ({
   id: EXPLAIN_ENTITY_RISK_SCORE_TOOL_ID,
   type: ToolType.builtin,
   description:
-    'Explains why an entity has or lacks a risk score. Fetches the entity document, then finds alerts in the risk engine window that share any identity value with it (case-insensitive) and recomputes each alert EUID the way risk scoring does. Reports alerts that match, near misses with the reason (case mismatch, different namespace, missing identity fields, different identity), alerts excluded by workflow status or missing kibana.alert.risk_score, and matching alerts in other spaces. Read-only.',
+    'Explains why an entity has or lacks a risk score. Fetches the entity document, then finds alerts in the risk engine window that share any identity value with it (case-insensitive) and recomputes each alert EUID the way risk scoring does. Reports alerts that match, near misses with the reason (case mismatch, different namespace, missing identity fields, different identity), and alerts excluded by workflow status or missing kibana.alert.risk_score. Only reads alerts in the current space. Read-only.',
   schema,
   handler: async ({ entityId }, { savedObjectsClient, esClient, spaceId, logger }) => {
     try {
@@ -157,36 +139,20 @@ export const explainEntityRiskScoreTool = (): BuiltinSkillBoundedTool<typeof sch
       const entity = await findEntity(esClient.asCurrentUser, spaceId, entityId);
       const identityQuery = buildIdentityQuery(entity, entityId);
 
-      const [alertsResponse, otherSpaces] = await Promise.all([
-        esClient.asCurrentUser.search<Record<string, unknown>>({
-          index: getAlertsIndex(spaceId),
-          size: MAX_ALERTS,
-          ignore_unavailable: true,
-          sort: [{ '@timestamp': 'desc' }],
-          query: {
-            bool: {
-              filter: [
-                identityQuery,
-                { range: { '@timestamp': { gte: range.start, lte: range.end } } },
-              ],
-            },
-          },
-        }),
-        safely(async () => {
-          const response = await esClient.asCurrentUser.search({
-            index: '.alerts-security.alerts-*',
-            size: 0,
-            ignore_unavailable: true,
-            query: buildOtherSpacesAlertsQuery({
+      const alertsResponse = await esClient.asCurrentUser.search<Record<string, unknown>>({
+        index: getAlertsIndex(spaceId),
+        size: MAX_ALERTS,
+        ignore_unavailable: true,
+        sort: [{ '@timestamp': 'desc' }],
+        query: {
+          bool: {
+            filter: [
               identityQuery,
-              rangeStart: range.start,
-              spaceId,
-            }),
-            aggs: { by_index: { terms: { field: '_index', size: 10 } } },
-          });
-          return response.aggregations;
-        }),
-      ]);
+              { range: { '@timestamp': { gte: range.start, lte: range.end } } },
+            ],
+          },
+        },
+      });
 
       const alerts = alertsResponse.hits.hits.flatMap(({ _id, _source }) => {
         if (!_source) {
@@ -248,7 +214,6 @@ export const explainEntityRiskScoreTool = (): BuiltinSkillBoundedTool<typeof sch
           differentIdentity: countBy('different_identity'),
         },
         alerts,
-        alertsInOtherSpaces: otherSpaces,
       });
     } catch (error) {
       logger.error(`Explaining entity risk score failed: ${error}`);
